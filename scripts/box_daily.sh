@@ -68,12 +68,22 @@ seg_line() { bash "$REPO/scripts/box_seg.sh" "$SNAPSHOT_DATE"; }
 find "$LOG_DIR" -name 'box_*.log' -mtime +60 -delete 2>/dev/null
 
 # Замок. Второй обход в том же профиле браузера сломал бы сессию обоим,
-# поэтому прогон занимает каталог и молча уходит, если предыдущий жив.
+# поэтому прогон занимает каталог. Перед отказом ждёт короткие служебные
+# задачи (выгрузка витрины, ночная копия): 07.12.2026 после простоя
+# машины выгрузка витрины заняла замок на секунду в ту же секунду старта,
+# и ежедневный срез тихо вышел с кодом 0 без отметки добора.
 LOCK="$REPO/data/box.lock"
-if ! mkdir "$LOCK" 2>/dev/null; then
-  say "Предыдущий прогон ещё идёт ($LOCK). Выхожу."
-  exit 0
-fi
+LOCK_WAIT_SEC="${LOCK_WAIT_SEC:-300}"
+LOCK_WAIT_STEP="${LOCK_WAIT_STEP:-5}"
+LOCK_WAITED=0
+while ! mkdir "$LOCK" 2>/dev/null; do
+  if [ "$LOCK_WAITED" -ge "$LOCK_WAIT_SEC" ]; then
+    say "Предыдущий прогон ещё идёт ($LOCK, ждали ${LOCK_WAITED} с). Выхожу."
+    exit 0
+  fi
+  sleep "$LOCK_WAIT_STEP"
+  LOCK_WAITED=$((LOCK_WAITED + LOCK_WAIT_STEP))
+done
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 say "Начало, режим $MODE, дата снимка $SNAPSHOT_DATE"

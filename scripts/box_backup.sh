@@ -169,8 +169,18 @@ if [ "$MODE" = "full" ] || { [ "$(cat "$STATE/full" 2>/dev/null)" != "$WEEK" ] &
   fi
 fi
 
-say "Ночная копия сырых строк за три даты снимка до $TODAY"
-RUNS="select run_id from raw.collection_run where snapshot_date >= date '$TODAY' - 2"
+# Окно ночной копии — не меньше трёх дат (догон пишет в прошлую дату),
+# но после простоя машины тянется до даты последней успешной ночной,
+# не глубже 14 дней: простой 05-06.12.2026 иначе оставил бы 04.12 без
+# копии в облаке до следующей полной.
+LAST_DAILY="$(cat "$STATE/daily" 2>/dev/null || true)"
+if [[ "$LAST_DAILY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  SINCE_SQL="least(date '$TODAY' - 2, greatest(date '$LAST_DAILY', date '$TODAY' - 14))"
+else
+  SINCE_SQL="date '$TODAY' - 2"
+fi
+say "Ночная копия сырых строк до $TODAY (от трёх дней или с последней копии ${LAST_DAILY:-нет})"
+RUNS="select run_id from raw.collection_run where snapshot_date >= $SINCE_SQL"
 for t in collection_run bucket offer_snapshot pets_hit; do
   upload 1800 "$REMOTE/daily/$TODAY/$t.csv.gz.age" bash -o pipefail -c "$RAW_ROWS" \
     "copy (select * from raw.$t where run_id in ($RUNS)) to stdout with (format csv, header)" \

@@ -3,7 +3,6 @@ Description=rent_msk: недельный добор в воскресенье 18
 
 [Timer]
 OnCalendar=Sun *-*-* 18:00:00
-Persistent=true
 
 [Install]
 WantedBy=timers.target

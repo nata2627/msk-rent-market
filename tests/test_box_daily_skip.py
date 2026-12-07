@@ -7,16 +7,23 @@ docker подменяется заглушкой: на вопрос о покр�
 import os
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_daily(tmp_path, covered: str, mode="narrow"):
+def run_daily(tmp_path, covered: str, mode="narrow", extra_env=None, before_run=None):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     shutil.copy(ROOT / "scripts" / "box_daily.sh", repo / "scripts")
+    shutil.copy(ROOT / "scripts" / "psi.sh", repo / "scripts")
     (repo / "scripts" / "box_notify.sh").write_text("#!/bin/bash\nexit 0\n")
+    (repo / "scripts" / "box_marts.sh").write_text("#!/bin/bash\necho 'Done.'\n")
+    (repo / "scripts" / "box_marts.sh").chmod(0o755)
+    (repo / "scripts" / "box_numbers.sh").write_text("#!/bin/bash\nexit 0\n")
+    (repo / "scripts" / "box_numbers.sh").chmod(0o755)
     bindir = tmp_path / "bin"
     bindir.mkdir()
     calls = tmp_path / "calls"
@@ -30,6 +37,10 @@ exit 0
 """)
     (bindir / "docker").chmod(0o755)
     env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+    if extra_env:
+        env.update(extra_env)
+    if before_run:
+        before_run(repo)
     r = subprocess.run(["bash", str(repo / "scripts" / "box_daily.sh"), mode, "2026-10-23"],
                        env=env, capture_output=True, text=True, timeout=60)
     log = next((repo / "data" / "logs").glob("box_*.log")).read_text()
@@ -61,3 +72,44 @@ def test_price_estimates_follow_every_collection(tmp_path):
     _, log, calls = run_daily(tmp_path, "1")
     assert "rent-price:latest python -m src.price_model --serve" in calls
     assert "=== Оценки цены" in log
+
+
+def test_waits_for_short_lock_and_runs(tmp_path):
+    # Короткая служебная задача (витрина, ночная копия) освобождает замок
+    # за секунды — срез дожидается, а не бросает день молча (07.12.2026).
+    def hold_briefly(repo):
+        lock = repo / "data" / "box.lock"
+        lock.mkdir(parents=True)
+        threading.Timer(0.3, lock.rmdir).start()
+
+    r, log, calls = run_daily(
+        tmp_path, "1",
+        extra_env={"LOCK_WAIT_SEC": "3", "LOCK_WAIT_STEP": "1"},
+        before_run=hold_briefly,
+    )
+    assert r.returncode == 0
+    assert "Предыдущий прогон ещё идёт" not in log
+    assert "rent-collector" in calls
+
+
+def test_exits_when_lock_stays_busy(tmp_path):
+    def hold_forever(repo):
+        (repo / "data" / "box.lock").mkdir(parents=True)
+
+    r, log, calls = run_daily(
+        tmp_path, "1",
+        extra_env={"LOCK_WAIT_SEC": "1", "LOCK_WAIT_STEP": "1"},
+        before_run=hold_forever,
+    )
+    assert r.returncode == 0
+    assert "Предыдущий прогон ещё идёт" in log
+    assert "rent-collector" not in calls
+
+
+def test_only_daily_timer_is_persistent():
+    # Persistent=true только у rent-daily.timer: при включении после простоя
+    # остальные таймеры иначе стартуют в ту же секунду и перехватывают замок.
+    timers = sorted((ROOT / "deploy" / "systemd").glob("rent-*.timer"))
+    assert timers
+    persistent = [t.name for t in timers if "Persistent=true" in t.read_text()]
+    assert persistent == ["rent-daily.timer"]
