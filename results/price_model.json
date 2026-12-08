@@ -1,187 +1,186 @@
 {
  "split": {
-  "train": 76971,
-  "calib": 5308,
-  "test": 9346
+  "train": 83580,
+  "calib": 6514,
+  "test": 7753
  },
- "outliers_excluded": 53,
+ "outliers_excluded": 56,
  "models": {
   "hedonic": {
    "test": {
-    "n": 9346,
-    "mae_rub": 19713,
-    "mape_pct": 17.39,
-    "median_ape_pct": 13.29
+    "n": 7753,
+    "mae_rub": 16756,
+    "mape_pct": 17.25,
+    "median_ape_pct": 13.23
    },
    "by_rooms": {
     "0": {
-     "n": 1629,
-     "mae_rub": 9619,
-     "mape_pct": 15.01,
-     "median_ape_pct": 11.38
+     "n": 578,
+     "mae_rub": 9177,
+     "mape_pct": 14.94,
+     "median_ape_pct": 11.23
     },
     "1": {
-     "n": 3247,
-     "mae_rub": 9876,
-     "mape_pct": 14.97,
-     "median_ape_pct": 12.1
+     "n": 3387,
+     "mae_rub": 10468,
+     "mape_pct": 15.94,
+     "median_ape_pct": 12.26
     },
     "2": {
-     "n": 2880,
-     "mae_rub": 17662,
-     "mape_pct": 17.48,
+     "n": 3057,
+     "mae_rub": 17471,
+     "mape_pct": 17.36,
      "median_ape_pct": 13.36
     },
     "3": {
-     "n": 1338,
-     "mae_rub": 42298,
-     "mape_pct": 22.67,
-     "median_ape_pct": 18.02
+     "n": 639,
+     "mae_rub": 39812,
+     "mape_pct": 22.52,
+     "median_ape_pct": 18.28
     },
     "4": {
-     "n": 252,
-     "mae_rub": 115216,
-     "mape_pct": 34.93,
-     "median_ape_pct": 27.42
+     "n": 92,
+     "mae_rub": 111987,
+     "mape_pct": 39.5,
+     "median_ape_pct": 32.85
     }
    },
    "by_price_band": {
-    "60-79 тыс": {
-     "n": 2911,
-     "mae_rub": 10819,
-     "mape_pct": 15.99,
-     "median_ape_pct": 11.96
+    "60-78 тыс": {
+     "n": 2547,
+     "mae_rub": 10507,
+     "mape_pct": 15.61,
+     "median_ape_pct": 12.1
     },
-    "79-120 тыс": {
-     "n": 2125,
-     "mae_rub": 15707,
-     "mape_pct": 16.97,
-     "median_ape_pct": 13.18
+    "78-115 тыс": {
+     "n": 1775,
+     "mae_rub": 15791,
+     "mape_pct": 17.33,
+     "median_ape_pct": 13.32
     },
     "до 60 тыс": {
-     "n": 2654,
-     "mae_rub": 7575,
-     "mape_pct": 15.97,
-     "median_ape_pct": 11.83
+     "n": 2197,
+     "mae_rub": 8058,
+     "mape_pct": 16.91,
+     "median_ape_pct": 12.08
     },
-    "от 120 тыс": {
-     "n": 1656,
-     "mae_rub": 59939,
-     "mape_pct": 22.66,
-     "median_ape_pct": 19.08
+    "от 115 тыс": {
+     "n": 1234,
+     "mae_rub": 46527,
+     "mape_pct": 21.1,
+     "median_ape_pct": 17.96
     }
    },
-   "conformal_q_log": 0.2575,
-   "interval_halfwidth_pct": 29.4,
-   "coverage80": 0.79,
+   "conformal_q_log": 0.2568,
+   "interval_halfwidth_pct": 29.3,
+   "coverage80": 0.794,
    "coverage80_by_rooms": {
-    "0": 0.831,
-    "1": 0.846,
-    "2": 0.786,
-    "3": 0.67,
-    "4": 0.472
+    "0": 0.843,
+    "1": 0.826,
+    "2": 0.791,
+    "3": 0.657,
+    "4": 0.402
    }
   },
   "catboost": {
    "test": {
-    "n": 9346,
-    "mae_rub": 14017,
-    "mape_pct": 12.26,
-    "median_ape_pct": 9.37
+    "n": 7753,
+    "mae_rub": 12022,
+    "mape_pct": 12.5,
+    "median_ape_pct": 9.65
    },
    "by_rooms": {
     "0": {
-     "n": 1629,
-     "mae_rub": 6136,
-     "mape_pct": 9.58,
-     "median_ape_pct": 7.28
+     "n": 578,
+     "mae_rub": 6041,
+     "mape_pct": 9.89,
+     "median_ape_pct": 7.36
     },
     "1": {
-     "n": 3247,
-     "mae_rub": 7059,
-     "mape_pct": 10.86,
-     "median_ape_pct": 8.71
+     "n": 3387,
+     "mae_rub": 7597,
+     "mape_pct": 11.77,
+     "median_ape_pct": 9.2
     },
     "2": {
-     "n": 2880,
-     "mae_rub": 13143,
-     "mape_pct": 12.81,
-     "median_ape_pct": 10.1
+     "n": 3057,
+     "mae_rub": 12501,
+     "mape_pct": 12.68,
+     "median_ape_pct": 9.97
     },
     "3": {
-     "n": 1338,
-     "mae_rub": 29166,
-     "mape_pct": 15.85,
-     "median_ape_pct": 11.71
+     "n": 639,
+     "mae_rub": 28377,
+     "mape_pct": 16.09,
+     "median_ape_pct": 12.09
     },
     "4": {
-     "n": 252,
-     "mae_rub": 84165,
-     "mape_pct": 22.41,
-     "median_ape_pct": 16.39
+     "n": 92,
+     "mae_rub": 83042,
+     "mape_pct": 24.92,
+     "median_ape_pct": 18.6
     }
    },
    "by_price_band": {
-    "60-79 тыс": {
-     "n": 2911,
-     "mae_rub": 6843,
-     "mape_pct": 10.15,
-     "median_ape_pct": 8.1
+    "60-78 тыс": {
+     "n": 2547,
+     "mae_rub": 6866,
+     "mape_pct": 10.25,
+     "median_ape_pct": 8.04
     },
-    "79-120 тыс": {
-     "n": 2125,
-     "mae_rub": 10575,
-     "mape_pct": 11.35,
-     "median_ape_pct": 9.21
+    "78-115 тыс": {
+     "n": 1775,
+     "mae_rub": 10800,
+     "mape_pct": 11.84,
+     "median_ape_pct": 9.66
     },
     "до 60 тыс": {
-     "n": 2654,
-     "mae_rub": 5638,
-     "mape_pct": 12.04,
-     "median_ape_pct": 9.03
+     "n": 2197,
+     "mae_rub": 6344,
+     "mape_pct": 13.47,
+     "median_ape_pct": 9.97
     },
-    "от 120 тыс": {
-     "n": 1656,
-     "mae_rub": 44473,
-     "mape_pct": 17.5,
-     "median_ape_pct": 14.07
+    "от 115 тыс": {
+     "n": 1234,
+     "mae_rub": 34534,
+     "mape_pct": 16.37,
+     "median_ape_pct": 13.06
     }
    },
-   "conformal_q_log": 0.1932,
-   "interval_halfwidth_pct": 21.3,
-   "coverage80": 0.812,
+   "conformal_q_log": 0.1816,
+   "interval_halfwidth_pct": 19.9,
+   "coverage80": 0.784,
    "coverage80_by_rooms": {
-    "0": 0.892,
-    "1": 0.851,
-    "2": 0.793,
-    "3": 0.712,
-    "4": 0.556
+    "0": 0.856,
+    "1": 0.802,
+    "2": 0.775,
+    "3": 0.7,
+    "4": 0.522
    }
   }
  },
  "cian": {
-  "test_offers": 9346,
-  "with_cian_estimate": 3932,
-  "coverage_share_pct": 42.1,
-  "ours_inside_cian_range_pct": 59.8,
-  "ask_inside_cian_range_pct": 99.7,
-  "ours_vs_cian_mid_median_pct": 1.72,
+  "test_offers": 7753,
+  "with_cian_estimate": 3397,
+  "coverage_share_pct": 43.8,
+  "ours_inside_cian_range_pct": 59.5,
+  "ask_inside_cian_range_pct": 99.6,
+  "ours_vs_cian_mid_median_pct": 2.88,
   "by_rooms_ours_vs_cian_mid_pct": {
-   "0": -0.68,
-   "1": 0.94,
-   "2": 4.0,
-   "3": 3.65,
-   "4": 2.2
+   "0": -0.73,
+   "1": 2.33,
+   "2": 4.63,
+   "3": 5.95
   }
  },
  "exit": {
-  "exited_offers": 60096,
+  "exited_offers": 64995,
   "last_vs_first_price_median_pct": 0.0,
-  "share_with_cut_pct": 33.0,
-  "test_exited": 1465,
-  "exit_model_vs_ask_model_median_pct": -3.39,
-  "exit_model_vs_ask_model_mean_pct": -3.4,
-  "test_exit_mape_pct": 11.47
+  "share_with_cut_pct": 33.9,
+  "test_exited": 1112,
+  "exit_model_vs_ask_model_median_pct": -3.22,
+  "exit_model_vs_ask_model_mean_pct": -3.22,
+  "test_exit_mape_pct": 12.0
  },
  "drift": {
   "weeks": [
@@ -189,89 +188,105 @@
     "week_start": "2026-09-29",
     "train": 29658,
     "n": 7226,
-    "mae_rub": 15325,
-    "mape_pct": 12.82,
-    "median_ape_pct": 9.72
+    "mae_rub": 15318,
+    "mape_pct": 12.8,
+    "median_ape_pct": 9.69
    },
    {
     "week_start": "2026-10-06",
     "train": 36884,
     "n": 7579,
-    "mae_rub": 17147,
-    "mape_pct": 13.26,
-    "median_ape_pct": 10.05
+    "mae_rub": 17214,
+    "mape_pct": 13.25,
+    "median_ape_pct": 10.15
    },
    {
     "week_start": "2026-10-13",
     "train": 44463,
     "n": 7380,
-    "mae_rub": 16899,
-    "mape_pct": 13.38,
-    "median_ape_pct": 10.02
+    "mae_rub": 16811,
+    "mape_pct": 13.33,
+    "median_ape_pct": 9.85
    },
    {
     "week_start": "2026-10-20",
     "train": 51843,
     "n": 7462,
-    "mae_rub": 18261,
-    "mape_pct": 12.94,
-    "median_ape_pct": 9.78
+    "mae_rub": 18267,
+    "mape_pct": 12.96,
+    "median_ape_pct": 9.77
    },
    {
     "week_start": "2026-10-27",
     "train": 59305,
     "n": 5948,
-    "mae_rub": 13849,
+    "mae_rub": 13840,
     "mape_pct": 12.47,
-    "median_ape_pct": 9.48
+    "median_ape_pct": 9.72
    },
    {
     "week_start": "2026-11-03",
     "train": 65253,
     "n": 7436,
-    "mae_rub": 15847,
-    "mape_pct": 12.64,
-    "median_ape_pct": 9.6
+    "mae_rub": 15817,
+    "mape_pct": 12.6,
+    "median_ape_pct": 9.57
    },
    {
     "week_start": "2026-11-10",
     "train": 72689,
     "n": 5810,
-    "mae_rub": 15618,
-    "mape_pct": 13.13,
-    "median_ape_pct": 9.93
+    "mae_rub": 15581,
+    "mape_pct": 13.1,
+    "median_ape_pct": 9.95
    },
    {
     "week_start": "2026-11-17",
     "train": 78499,
     "n": 7366,
-    "mae_rub": 16270,
-    "mape_pct": 12.72,
-    "median_ape_pct": 9.66
+    "mae_rub": 16282,
+    "mape_pct": 12.73,
+    "median_ape_pct": 9.69
+   },
+   {
+    "week_start": "2026-11-24",
+    "train": 85865,
+    "n": 6449,
+    "mae_rub": 14325,
+    "mape_pct": 12.67,
+    "median_ape_pct": 9.71
+   },
+   {
+    "week_start": "2026-12-01",
+    "train": 92314,
+    "n": 5533,
+    "mae_rub": 10979,
+    "mape_pct": 12.62,
+    "median_ape_pct": 9.89
    }
   ],
-  "threshold_pct": 13.63
+  "threshold_pct": 13.58
  },
  "typical_days": {
-  "0|дешевле": 20,
-  "0|в рынке": 25,
-  "0|дороже": 32,
-  "1|дешевле": 7,
+  "0|дешевле": 25,
+  "0|в рынке": 27,
+  "0|дороже": 34,
+  "1|дешевле": 8,
   "1|в рынке": 12,
   "1|дороже": 18,
   "2|дешевле": 12,
   "2|в рынке": 17,
   "2|дороже": 25,
-  "3|дешевле": 31,
-  "3|в рынке": 32,
-  "3|дороже": 34,
-  "4|дешевле": 31,
+  "3|дешевле": 33,
+  "3|в рынке": 35,
+  "3|дороже": 41,
+  "4|дешевле": 33,
   "4|в рынке": 31,
-  "4|дороже": 33
+  "4|дороже": 37
  },
  "serving": {
-  "estimates": 30632,
-  "grid_cells": 7103
+  "estimates": 32852,
+  "grid_cells": 7102
  },
- "version": "price-20261129"
+ "version": "price-20261207"
 }
