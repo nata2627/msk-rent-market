@@ -68,23 +68,66 @@ seg_line() { bash "$REPO/scripts/box_seg.sh" "$SNAPSHOT_DATE"; }
 find "$LOG_DIR" -name 'box_*.log' -mtime +60 -delete 2>/dev/null
 
 # Замок. Второй обход в том же профиле браузера сломал бы сессию обоим,
-# поэтому прогон занимает каталог. Перед отказом ждёт короткие служебные
+# поэтому прогон занимает каталог. Перед отказом ждет короткие служебные
 # задачи (выгрузка витрины, ночная копия): 07.12.2026 после простоя
 # машины выгрузка витрины заняла замок на секунду в ту же секунду старта,
 # и ежедневный срез тихо вышел с кодом 0 без отметки добора.
+# Если замок так и не освободился, кладем отметку для box_retry.sh и
+# сообщаем в телеграм, чтобы день не пропал молча.
 LOCK="$REPO/data/box.lock"
+RETRY_DIR="$REPO/data/retry"
 LOCK_WAIT_SEC="${LOCK_WAIT_SEC:-300}"
 LOCK_WAIT_STEP="${LOCK_WAIT_STEP:-5}"
 LOCK_WAITED=0
 while ! mkdir "$LOCK" 2>/dev/null; do
   if [ "$LOCK_WAITED" -ge "$LOCK_WAIT_SEC" ]; then
-    say "Предыдущий прогон ещё идёт ($LOCK, ждали ${LOCK_WAITED} с). Выхожу."
+    say "Предыдущий прогон ещё идёт ($LOCK, ждали ${LOCK_WAITED} с). Ставлю в добор и выхожу."
+    mkdir -p "$RETRY_DIR"
+    if [ "$(head -n 1 "$RETRY_DIR/$MODE" 2>/dev/null)" = "$SNAPSHOT_DATE" ]; then
+      touch "$RETRY_DIR/$MODE"
+    else
+      echo "$SNAPSHOT_DATE" >"$RETRY_DIR/$MODE"
+    fi
+    notify "lock-busy-$MODE" "Прогон не смог стартовать: замок занят
+$(date '+%d.%m, %H:%M')
+
+Режим $MODE за $SNAPSHOT_DATE ждал замок ${LOCK_WAITED} с и вышел.
+Поставил в очередь добора: запустится сам после освобождения замка.
+
+Проверить: /status, /log
+Если замок заклинил: /unlock"
     exit 0
   fi
   sleep "$LOCK_WAIT_STEP"
   LOCK_WAITED=$((LOCK_WAITED + LOCK_WAIT_STEP))
 done
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+DOCKER_PID=""
+PID_FILE="$REPO/data/box.pid"
+echo "$$" >"$PID_FILE"
+cleanup_exit() {
+  rm -f "$PID_FILE" 2>/dev/null || true
+  rmdir "$LOCK" 2>/dev/null || true
+}
+cleanup_signal() {
+  # При таймауте systemd (TimeoutStartSec) или ручной остановке bash
+  # получает SIGTERM: нужно остановить контейнер сбора и честно снять
+  # замок, иначе он останется висеть до конца суток (13.12.2026).
+  say "Получен сигнал завершения: останавливаю контейнер и снимаю замок"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 20 docker kill rent_collect >/dev/null 2>&1 || true
+  else
+    docker kill rent_collect >/dev/null 2>&1 || true
+  fi
+  if [ -n "$DOCKER_PID" ]; then
+    kill -TERM "$DOCKER_PID" 2>/dev/null || true
+    wait "$DOCKER_PID" 2>/dev/null || true
+  fi
+  rm -f "$PID_FILE" 2>/dev/null || true
+  rmdir "$LOCK" 2>/dev/null || true
+  exit 143
+}
+trap cleanup_exit EXIT
+trap cleanup_signal TERM INT
 
 say "Начало, режим $MODE, дата снимка $SNAPSHOT_DATE"
 
@@ -206,6 +249,15 @@ COLLECT_ARGS="$COLLECT_ARGS --transport browser --resume --snapshot-date $SNAPSH
 # отметки сбой сбора в первом из них приписался бы и второму.
 LOG_MARK=$(wc -l <"$LOG")
 
+# Освобождаем имя контейнера на случай остатка от прежнего падения.
+if command -v timeout >/dev/null 2>&1; then
+  timeout 20 docker rm -f rent_collect >/dev/null 2>&1 || true
+else
+  docker rm -f rent_collect >/dev/null 2>&1 || true
+fi
+
+# Запуск в фоне + wait, чтобы bash немедленно обработал SIGTERM/SIGINT
+# через cleanup_signal, а не ждал окончания docker run до SIGKILL.
 docker run --rm \
   --name rent_collect \
   --network host \
@@ -253,9 +305,11 @@ docker run --rm \
 
     echo \"\$(date +%H:%M:%S) === Сбоев: \$fails\"
     exit \$fails
-  "
-
+  " &
+DOCKER_PID=$!
+wait "$DOCKER_PID"
 FAILS=$?
+DOCKER_PID=""
 
 # Витрины строит dbt в своем контейнере (scripts/box_marts.sh), а не
 # marts.refresh_all() внутри контейнера сбора: с 27.10.2026 определения

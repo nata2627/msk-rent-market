@@ -126,8 +126,7 @@ def cmd_unlock(ctx: Ctx, p=None) -> None:
     ctx.reply(f"""Замок снят
 
 Держался {age} мин, журнал молчал {quiet} мин.
-Сторож подхватит сам в ближайшие двадцать минут, как только площадка
-отдаст выдачу. Не ждать — /catchup.""")
+Запустить добор прямо сейчас: /catchup.""")
 
 
 def catchup_mode(repo: Path, day: str) -> str:

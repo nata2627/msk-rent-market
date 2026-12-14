@@ -21,14 +21,20 @@ from tests.test_pybot_cards import ROOT, settings  # noqa: F401
 # Команда бота -> в каком скрипте сообщение о беде ее обещает.
 # Обещание без исполнителя хуже отсутствия обещания: человек в дороге
 # нажмет и решит, что починил.
-PROMISED = {
-    "/clean": "box_watch.sh",
-    "/unlock": "box_watch.sh",
-    "/catchup": "box_daily.sh",
-    "/dbup": "box_daily.sh",
-    "/status": "box_watch.sh",
-    "/log": "box_daily.sh",
-}
+PROMISED = [
+    ("/clean", "box_watch.sh"),
+    ("/unlock", "box_watch.sh"),
+    ("/unlock", "box_retry.sh"),
+    ("/unlock", "box_daily.sh"),
+    ("/catchup", "box_daily.sh"),
+    ("/catchup", "box_retry.sh"),
+    ("/dbup", "box_daily.sh"),
+    ("/status", "box_watch.sh"),
+    ("/status", "box_retry.sh"),
+    ("/status", "box_daily.sh"),
+    ("/log", "box_daily.sh"),
+    ("/log", "box_retry.sh"),
+]
 
 
 @pytest.fixture
@@ -187,6 +193,7 @@ def test_unlock_снимает_заклинивший(prod, machine):
     run_log(prod, age_min=30)
     out = text_of(ask(prod, "/unlock"))
     assert out.startswith("Замок снят\n\nДержался 0 мин, журнал молчал 30 мин.")
+    assert "Сторож" not in out and "/catchup" in out
     assert machine.ran[0] == ["docker", "kill", "rent_collect"]
     assert [c[2] for c in machine.ran[1:]] == list(heal.KILL_PATTERNS)
     assert not lk.exists()
@@ -257,7 +264,7 @@ def test_dbup_ждет_дольше_минуты():
 # Обещания и полнота
 # ---------------------------------------------------------------------
 
-@pytest.mark.parametrize("cmd,caller", sorted(PROMISED.items()))
+@pytest.mark.parametrize("cmd,caller", sorted(PROMISED))
 def test_обещанная_в_сообщении_команда_у_нового_бота_есть(cmd, caller):
     """Сообщение о беде называет команду, бот обязан ее понимать."""
     assert cmd in (ROOT / "scripts" / caller).read_text()

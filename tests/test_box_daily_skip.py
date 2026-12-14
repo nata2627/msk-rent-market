@@ -19,7 +19,7 @@ def run_daily(tmp_path, covered: str, mode="narrow", extra_env=None, before_run=
     (repo / "scripts").mkdir(parents=True)
     shutil.copy(ROOT / "scripts" / "box_daily.sh", repo / "scripts")
     shutil.copy(ROOT / "scripts" / "psi.sh", repo / "scripts")
-    (repo / "scripts" / "box_notify.sh").write_text("#!/bin/bash\nexit 0\n")
+    (repo / "scripts" / "box_notify.sh").write_text(f'#!/bin/bash\necho "$1|$2" >> "{tmp_path / "sent"}"\nexit 0\n')
     (repo / "scripts" / "box_marts.sh").write_text("#!/bin/bash\necho 'Done.'\n")
     (repo / "scripts" / "box_marts.sh").chmod(0o755)
     (repo / "scripts" / "box_numbers.sh").write_text("#!/bin/bash\nexit 0\n")
@@ -104,6 +104,52 @@ def test_exits_when_lock_stays_busy(tmp_path):
     assert r.returncode == 0
     assert "Предыдущий прогон ещё идёт" in log
     assert "rent-collector" not in calls
+    assert (tmp_path / "repo" / "data" / "retry" / "narrow").read_text().strip() == "2026-10-23"
+    assert "lock-busy-narrow|Прогон не смог стартовать: замок занят" in (tmp_path / "sent").read_text()
+
+
+def test_sigterm_kills_container_and_releases_lock(tmp_path):
+    # При таймауте systemd (SIGTERM) скрипт обязан остановить контейнер и
+    # снять data/box.lock, иначе замок повиснет до конца суток (13.12.2026).
+    import signal
+
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(ROOT / "scripts" / "box_daily.sh", repo / "scripts")
+    shutil.copy(ROOT / "scripts" / "psi.sh", repo / "scripts")
+    (repo / "scripts" / "box_notify.sh").write_text("#!/bin/bash\nexit 0\n")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    calls = tmp_path / "calls"
+    started = tmp_path / "started"
+    (bindir / "docker").write_text(f"""#!/bin/bash
+echo "$*" >> "{calls}"
+case "$*" in
+  *pg_isready*) exit 0 ;;
+  *"count(distinct b.rooms)"*) echo 0 ;;
+  *"run --rm"*)
+    touch "{started}"
+    exec sleep 30 ;;
+esac
+exit 0
+""")
+    (bindir / "docker").chmod(0o755)
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+
+    proc = subprocess.Popen(
+        ["bash", str(repo / "scripts" / "box_daily.sh"), "narrow", "2026-12-13"],
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    deadline = time.time() + 10
+    while not started.exists() and time.time() < deadline:
+        time.sleep(0.05)
+    assert started.exists(), "docker run не успел стартовать"
+    assert (repo / "data" / "box.lock").is_dir()
+
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(timeout=10)
+    assert not (repo / "data" / "box.lock").exists()
+    assert "kill rent_collect" in calls.read_text()
 
 
 def test_only_daily_timer_is_persistent():

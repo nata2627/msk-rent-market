@@ -48,7 +48,10 @@ exit 0
 """)
     (bindir / "docker").chmod(0o755)
     return dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}",
-                RETRY_LAST_HOUR="25"), calls
+                RETRY_LAST_HOUR="25",
+                RETRY_DAILY_EXPECT_HHMM="2500",
+                RETRY_MIN_UPTIME_SEC="0",
+                RETRY_KILL_WAIT="0"), calls
 
 
 def stub_daily(repo, tmp_path):
@@ -206,3 +209,166 @@ def test_удачный_добор_снимает_отметку(tmp_path):
     repo, sent, r = run_daily(tmp_path, "weekly", collect_fails=False, retry_env=True)
     assert not (repo / "data" / "retry" / "weekly").exists()
     assert "retry-ok|Добор после сбоя прошел" in read(sent)
+
+
+# ---------------------------------------------------------------------
+# Заклинивший замок и раннее предупреждение о незапущенном срезе
+# ---------------------------------------------------------------------
+
+def make_lock(repo, minutes_ago):
+    lk = repo / "data" / "box.lock"
+    lk.mkdir(parents=True, exist_ok=True)
+    t = time.time() - minutes_ago * 60
+    os.utime(lk, (t, t))
+    return lk
+
+
+def make_run_log(repo, name, text, minutes_ago):
+    p = repo / "data" / "logs" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+    t = time.time() - minutes_ago * 60
+    os.utime(p, (t, t))
+    return p
+
+
+def test_заклинивший_обход_разбирается_и_добирается(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    started = stub_daily(repo, tmp_path)
+    lk = make_lock(repo, minutes_ago=60)
+    make_run_log(
+        repo, "box_20261213_1100.log",
+        f"11:00:01 === Начало, режим narrow, дата снимка {TODAY}\n"
+        "11:13:40 INFO [38] Десеновское, комнат=1 -> заявлено 97\n",
+        minutes_ago=50,
+    )
+    r = retry(repo, env)
+    assert r.returncode == 0
+    assert not lk.exists()
+    assert "kill rent_collect" in read(calls)
+    assert "lock-stale|Обход заклинил: замок снят" in read(sent)
+    assert read(started).split() == ["narrow", TODAY, "1"]
+
+
+def test_живой_обход_не_трогается(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    lk = make_lock(repo, minutes_ago=60)
+    make_run_log(
+        repo, "box_20261213_1100.log",
+        f"11:00:01 === Начало, режим narrow, дата снимка {TODAY}\n"
+        "11:50:00 INFO [90] Хамовники, комнат=1 -> заявлено 40\n",
+        minutes_ago=10,
+    )
+    assert retry(repo, env).returncode == 0
+    assert lk.exists()
+    assert read(calls) == ""
+    assert read(sent) == ""
+
+
+def test_свежий_замок_служебной_задачи_не_трогается(tmp_path):
+    # Полная копия базы или модель цены держит box.lock 1-3 часа, но последний
+    # журнал обхода уже завершен: такой замок раньше 6 часов не трогаем.
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    lk = make_lock(repo, minutes_ago=90)
+    make_run_log(
+        repo, "box_20261213_1100.log",
+        f"11:00:01 === Начало, режим narrow, дата снимка {TODAY}\n"
+        "13:15:00 === Сбор — готово\n"
+        "13:20:00 === Конец, сбоев: 0\n",
+        minutes_ago=300,
+    )
+    assert retry(repo, env).returncode == 0
+    assert lk.exists()
+    assert read(calls) == ""
+    assert read(sent) == ""
+
+
+def test_старый_замок_старше_шести_часов_разбирается(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    lk = make_lock(repo, minutes_ago=400)
+    make_run_log(
+        repo, "box_20261213_1100.log",
+        "11:00:01 === Начало, режим narrow, дата снимка 2026-12-12\n"
+        "13:20:00 === Конец, сбоев: 0\n",
+        minutes_ago=400,
+    )
+    assert retry(repo, env).returncode == 0
+    assert not lk.exists()
+    assert "kill rent_collect" in read(calls)
+    assert "lock-stale|Обход заклинил: замок снят" in read(sent)
+
+
+def test_непустой_замок_не_сносится_и_шлет_тревогу(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, _ = fake_docker(tmp_path)
+    lk = make_lock(repo, minutes_ago=400)
+    (lk / "marker").write_text("не пусто")
+    # Создание файла внутри каталога обновляет mtime каталога — возвращаем старый.
+    t = time.time() - 400 * 60
+    os.utime(lk, (t, t))
+    r = retry(repo, env)
+    assert r.returncode == 1
+    assert lk.exists()
+    assert "lock-stuck|Замок снять не удалось" in read(sent)
+
+
+def test_срез_не_запустился_шлет_тревогу(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    env["RETRY_DAILY_EXPECT_HHMM"] = "0000"
+    r = retry(repo, env)
+    assert r.returncode == 0
+    assert "box_probe" not in read(calls)
+    msg = read(sent)
+    assert "daily-missing|Ежедневный срез за " in msg
+    assert "не запустился" in msg
+    assert "/catchup" in msg
+
+
+def test_срез_оборвался_без_добора_шлет_тревогу(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    env["RETRY_DAILY_EXPECT_HHMM"] = "0000"
+    make_run_log(
+        repo, "box_20261214_1100.log",
+        f"11:00:01 === Начало, режим narrow, дата снимка {TODAY}\n"
+        "11:13:40 INFO [38] Десеновское, комнат=1 -> заявлено 97\n",
+        minutes_ago=20,
+    )
+    assert retry(repo, env).returncode == 0
+    assert "box_probe" not in read(calls)
+    msg = read(sent)
+    assert "daily-missing|Ежедневный срез за " in msg
+    assert "оборвался без добора" in msg
+
+
+def test_успешный_срез_молчит(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, calls = fake_docker(tmp_path)
+    env["RETRY_DAILY_EXPECT_HHMM"] = "0000"
+    make_run_log(
+        repo, "box_20261214_1100.log",
+        f"11:00:01 === Начало, режим narrow, дата снимка {TODAY}\n"
+        "13:05:00 === Сбор — готово\n"
+        "13:10:00 === Конец, сбоев: 0\n",
+        minutes_ago=20,
+    )
+    assert retry(repo, env).returncode == 0
+    assert read(sent) == ""
+    assert read(calls) == ""
+
+
+def test_после_предела_попыток_daily_missing_не_дублирует(tmp_path):
+    repo, sent = make_repo(tmp_path)
+    env, _ = fake_docker(tmp_path)
+    env["RETRY_DAILY_EXPECT_HHMM"] = "0000"
+    mark(repo, "narrow", TODAY, 90, runs=6)
+    retry(repo, env)
+    assert "retry-gaveup-narrow" in read(sent)
+    sent.write_text("")
+    retry(repo, env)
+    assert "daily-missing" not in read(sent)
