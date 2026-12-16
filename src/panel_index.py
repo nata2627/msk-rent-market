@@ -148,70 +148,101 @@ def chain_index(steps):
 # ---------------------------------------------------------------------
 def _fill(values, transform=float):
     """Пропуск заполняется медианой, рядом флаг пропуска, как в hedonic."""
-    present = np.array([transform(v) for v in values if v is not None])
+    present = np.array([transform(v) for v in values if v is not None], dtype=np.float64)
     med = float(np.median(present)) if present.size else 0.0
-    filled = np.array([transform(v) if v is not None else med for v in values])
-    flag = np.array([v is None for v in values], dtype=float)
+    filled = np.array([transform(v) if v is not None else med for v in values], dtype=np.float64)
+    flag = np.array([v is None for v in values], dtype=np.float64)
     return filled, flag
 
 
-def _cats(values, base):
+def _cat_levels(values, base):
     levels = sorted({v for v in values if v is not None and v != base})
-    arr = np.array(values, dtype=object)
-    cols = [(arr == lv).astype(float) for lv in levels]
-    names = [str(lv) for lv in levels]
-    if any(v is None for v in values):
-        cols.append(np.array([v is None for v in values], dtype=float))
-        names.append("нет данных")
-    return cols, names
+    has_none = any(v is None for v in values)
+    return levels, has_none
 
 
 def design(rows):
     """Признаки квартиры, те же по смыслу, что hedonic.controls, но
-    столбцами numpy: строк здесь полмиллиона, и словари на каждую не
-    помещаются в память макбука вместе с базой."""
-    c = list(zip(*rows))
-    (dates, offer, price, area, rooms, floor, floors, year, metro, park,
-     mkad, apart, furn, wash, dish, cond, lift, photos, seller, material, district) = c
-    cols, names = [], []
-    def add(col, name):
-        cols.append(np.asarray(col, dtype=float)); names.append(name)
-    add(np.log(area), "log площадь")
-    add(np.array(rooms) == 2, "двухкомнатная")
-    floor, floors = np.array(floor), np.array(floors)
-    add(floor == 1, "первый этаж")
-    add(floor == floors, "последний этаж")
-    add(np.log(np.maximum(floors, 1)), "log этажей")
-    v, f = _fill(year, lambda y: float(CURRENT_YEAR - int(y)))
-    add(v, "возраст дома"); add(f, "возраст дома: нет")
-    v, f = _fill(metro)
-    add(v, "минут до метро"); add(f, "метро: нет")
-    add(np.log1p(np.array([p or 0.0 for p in park])), "log до парка")
-    for col, name in ((mkad, "внутри МКАД"), (apart, "апартаменты"), (furn, "мебель"),
-                      (wash, "стиральная"), (dish, "посудомойка"),
-                      (cond, "кондиционер"), (lift, "лифт")):
-        add(col, name)
-    v, f = _fill(photos)
-    add(v, "фотографий"); add(f, "фото: нет")
-    for vals, base, prefix in ((seller, "realtor_based", "продавец"),
-                               (material, "panel", "материал")):
-        cc, nn = _cats(list(vals), base)
-        for col, n in zip(cc, nn):
-            add(col, f"{prefix}:{n}")
-    y = np.log(np.array(price))
-    return y, np.column_stack(cols), names, np.array(dates), np.array(offer), np.array(district)
+    столбцами numpy: строк здесь больше миллиона, поэтому столбцы
+    записываются сразу в одну матрицу X без промежуточных копий."""
+    n = len(rows)
+    seller = [r[18] for r in rows]
+    material = [r[19] for r in rows]
+    seller_levels, seller_none = _cat_levels(seller, "realtor_based")
+    mat_levels, mat_none = _cat_levels(material, "panel")
+    n_cols = 19 + len(seller_levels) + int(seller_none) + len(mat_levels) + int(mat_none)
+    X = np.empty((n, n_cols), dtype=np.float64)
+    names = []
+    j = 0
+
+    def put(col, name):
+        nonlocal j
+        X[:, j] = col
+        names.append(name)
+        j += 1
+
+    put(np.log(np.array([r[3] for r in rows], dtype=np.float64)), "log площадь")
+    put(np.array([r[4] == 2 for r in rows], dtype=np.float64), "двухкомнатная")
+    floor = np.array([r[5] for r in rows], dtype=np.float64)
+    floors = np.array([r[6] for r in rows], dtype=np.float64)
+    put(floor == 1, "первый этаж")
+    put(floor == floors, "последний этаж")
+    put(np.log(np.maximum(floors, 1)), "log этажей")
+    del floor, floors
+
+    v, f = _fill([r[7] for r in rows], lambda y: float(CURRENT_YEAR - int(y)))
+    put(v, "возраст дома"); put(f, "возраст дома: нет")
+    v, f = _fill([r[8] for r in rows])
+    put(v, "минут до метро"); put(f, "метро: нет")
+    put(np.log1p(np.array([r[9] or 0.0 for r in rows], dtype=np.float64)), "log до парка")
+
+    for idx, name in ((10, "внутри МКАД"), (11, "апартаменты"), (12, "мебель"),
+                      (13, "стиральная"), (14, "посудомойка"),
+                      (15, "кондиционер"), (16, "лифт")):
+        put(np.array([r[idx] for r in rows], dtype=np.float64), name)
+
+    v, f = _fill([r[17] for r in rows])
+    put(v, "фотографий"); put(f, "фото: нет")
+    del v, f
+
+    for vals, levels, has_none, prefix in (
+        (seller, seller_levels, seller_none, "продавец"),
+        (material, mat_levels, mat_none, "материал"),
+    ):
+        arr = np.array(vals, dtype=object)
+        for lv in levels:
+            put(arr == lv, f"{prefix}:{lv}")
+        if has_none:
+            put(np.array([v is None for v in vals], dtype=np.float64), f"{prefix}:нет данных")
+    del seller, material
+
+    y = np.log(np.array([r[2] for r in rows], dtype=np.float64))
+    # object-массивы хранят ссылки на строки, а не широкие буферы UCS4.
+    dates = np.array([r[0] for r in rows], dtype=object)
+    offer = np.array([r[1] for r in rows], dtype=object)
+    district = np.array([r[20] for r in rows], dtype=object)
+    return y, X, names, dates, offer, district
 
 
-def demean(a, groups):
+def _demean_by_inv(a, inv, cnt, *, copy=True):
+    out = np.array(a, dtype=np.float64, copy=True) if copy else np.asarray(a, dtype=np.float64)
+    if out.ndim == 1:
+        mean = np.bincount(inv, weights=out, minlength=cnt.size) / cnt
+        out -= mean[inv]
+        return out
+    for j in range(out.shape[1]):
+        col = out[:, j]
+        mean = np.bincount(inv, weights=col, minlength=cnt.size) / cnt
+        col -= mean[inv]
+    return out
+
+
+def demean(a, groups, *, copy=True):
     """Вычесть среднее по группе. Это поглощает фиксированные эффекты
     района (теорема Фриша-Во-Ловелла) без сотни фиктивных столбцов."""
     _, inv = np.unique(groups, return_inverse=True)
-    cnt = np.bincount(inv).astype(float)
-    if a.ndim == 1:
-        return a - (np.bincount(inv, weights=a) / cnt)[inv]
-    means = np.zeros((cnt.size, a.shape[1]))
-    np.add.at(means, inv, a)
-    return a - (means / cnt[:, None])[inv]
+    cnt = np.bincount(inv).astype(np.float64)
+    return _demean_by_inv(a, inv, cnt, copy=copy)
 
 
 def cluster_ols(y, X, cluster, n_absorbed=0):
@@ -223,35 +254,129 @@ def cluster_ols(y, X, cluster, n_absorbed=0):
     beta = xtx_inv @ (X.T @ y)
     u = y - X @ beta
     _, inv = np.unique(cluster, return_inverse=True)
-    s = np.zeros((inv.max() + 1, X.shape[1]))
-    np.add.at(s, inv, X * u[:, None])
-    n, k, g = X.shape[0], X.shape[1] + n_absorbed, s.shape[0]
+    g = int(inv.max()) + 1
+    # Суммирование по столбцам через bincount не материализует X * u целиком.
+    s = np.empty((g, X.shape[1]), dtype=np.float64)
+    for j in range(X.shape[1]):
+        s[:, j] = np.bincount(inv, weights=X[:, j] * u, minlength=g)
+    n, k = X.shape[0], X.shape[1] + n_absorbed
     vcov = xtx_inv @ (s.T @ s) @ xtx_inv * (g / (g - 1)) * ((n - 1) / (n - k))
     return beta, np.sqrt(np.diag(vcov))
 
 
-def hedonic_index(rows):
-    y, X, names, dates, offer, district = design(rows)
-    days = sorted(set(dates))
-    # Первый день база. Фиктивные по дате идут первыми, чтобы их
-    # коэффициенты не зависели от того, какие признаки отпадут.
-    D = np.column_stack([(dates == d).astype(float) for d in days[1:]])
-    Xall = np.column_stack([D, X])
-    keep = np.abs(np.linalg.qr(demean(Xall, district))[1].diagonal()) > 1e-9
-    Xd = demean(Xall, district)[:, keep]
-    beta, se = cluster_ols(demean(y, district), Xd, offer,
-                           n_absorbed=len(set(district)))
+def _hedonic_from_design(y, X, names, dates, offer, district, *, chunk_bytes=32 * 1024 * 1024):
+    """Расчет гедонического индекса без сборки плотной матрицы дат D.
+
+    Плотная матрица D (строки x дни) растет квадратично с длиной панели и
+    на 75+ днях выбивает память 8-гигабайтной машины. Вместо нее строятся
+    малые чанки (~32 МБ): первый проход копит R-фактор QR (для отбора
+    линейно независимых столбцов), X'X и X'y; второй проход в порядке
+    объявлений копит кластерную матрицу s's без хранения s целиком.
+    """
+    n = len(y)
+    days, day_idx = np.unique(dates, return_inverse=True)
+    day_idx = day_idx.astype(np.int32, copy=False)
+    del dates
+    n_days = len(days)
+    m = n_days - 1
+    n_per_day = np.bincount(day_idx, minlength=n_days)
+
+    _, dist_idx = np.unique(district, return_inverse=True)
+    dist_idx = dist_idx.astype(np.int32, copy=False)
+    del district
+    dist_cnt = np.bincount(dist_idx).astype(np.float64)
+    n_districts = int(dist_cnt.size)
+
+    _, offer_idx = np.unique(offer, return_inverse=True)
+    offer_idx = offer_idx.astype(np.int32, copy=False)
+    del offer
+    n_offers = int(offer_idx.max()) + 1 if n else 0
+
+    # Вычитаем средние по району на месте: X и y уже принадлежат этому расчету.
+    y = _demean_by_inv(y, dist_idx, dist_cnt, copy=False)
+    X = _demean_by_inv(X, dist_idx, dist_cnt, copy=False)
+
+    # Групповые средние фиктивных по датам (районы x (дни - 1), десятки КБ).
+    day_dist = np.bincount(
+        dist_idx.astype(np.int64) * n_days + day_idx,
+        minlength=n_districts * n_days,
+    ).reshape(n_districts, n_days)
+    day_means = day_dist[:, 1:] / dist_cnt[:, None]
+
+    k = m + X.shape[1]
+    chunk_size = max(k, min(50_000, chunk_bytes // max(8 * k, 1)))
+    buf = np.empty((chunk_size, k), dtype=np.float64)
+
+    def build_chunk(d_day, d_dist, x_part):
+        b = len(d_day)
+        xb = buf[:b] if b <= buf.shape[0] else np.empty((b, k), dtype=np.float64)
+        if m:
+            xb[:, :m] = -day_means[d_dist]
+            nz = np.flatnonzero(d_day > 0)
+            xb[nz, d_day[nz] - 1] += 1.0
+        xb[:, m:] = x_part
+        return xb
+
+    # Проход 1: стриминговый QR (mode="r") + нормальные уравнения X'X, X'y.
+    R = None
+    xtx = np.zeros((k, k), dtype=np.float64)
+    xty = np.zeros(k, dtype=np.float64)
+    for start in range(0, n, chunk_size):
+        stop = min(start + chunk_size, n)
+        xb = build_chunk(day_idx[start:stop], dist_idx[start:stop], X[start:stop])
+        R = np.linalg.qr(xb if R is None else np.vstack([R, xb]), mode="r")
+        xtx += xb.T @ xb
+        xty += xb.T @ y[start:stop]
+
+    keep = np.abs(R.diagonal()) > 1e-9
+    k_keep = int(keep.sum())
+    xtx_inv = np.linalg.inv(xtx[np.ix_(keep, keep)])
+    beta = xtx_inv @ xty[keep]
+
+    # Проход 2: в порядке объявлений все строки одного кластера идут подряд,
+    # поэтому s's накапливается батчами кластеров без матрицы s целиком.
+    order = np.argsort(offer_idx, kind="mergesort").astype(np.int32, copy=False)
+    offer_sorted = offer_idx[order]
+    all_kept = bool(keep.all())
+    meat = np.zeros((k_keep, k_keep), dtype=np.float64)
+
+    start = 0
+    while start < n:
+        stop = min(start + chunk_size, n)
+        while stop < n and offer_sorted[stop] == offer_sorted[stop - 1]:
+            stop += 1
+        idx = order[start:stop]
+        xb = build_chunk(day_idx[idx], dist_idx[idx], X[idx])
+        xb_k = xb if all_kept else xb[:, keep]
+        u_b = y[idx] - xb_k @ beta
+        xb_k *= u_b[:, None]
+        c_sl = offer_sorted[start:stop]
+        splits = np.empty(stop - start, dtype=bool)
+        splits[0] = True
+        splits[1:] = c_sl[1:] != c_sl[:-1]
+        s_b = np.add.reduceat(xb_k, np.flatnonzero(splits), axis=0)
+        meat += s_b.T @ s_b
+        start = stop
+
+    k_eff = k_keep + n_districts
+    vcov = xtx_inv @ meat @ xtx_inv * (n_offers / (n_offers - 1)) * ((n - 1) / (n - k_eff))
+    se = np.sqrt(np.diag(vcov))
+
     out = [{"date": days[0].isoformat(), "coef": 0.0, "se": 0.0, "index": 100.0,
-            "lo95": 100.0, "hi95": 100.0, "n": int((dates == days[0]).sum())}]
+            "lo95": 100.0, "hi95": 100.0, "n": int(n_per_day[0])}]
     for i, d in enumerate(days[1:]):
         b, s = float(beta[i]), float(se[i])
         out.append({"date": d.isoformat(), "coef": round(b, 6), "se": round(s, 6),
                     "index": round(100 * math.exp(b), 3),
                     "lo95": round(100 * math.exp(b - 1.96 * s), 3),
                     "hi95": round(100 * math.exp(b + 1.96 * s), 3),
-                    "n": int((dates == d).sum())})
-    return out, {"rows": int(len(y)), "offers": int(len(set(offer))),
-                 "districts": int(len(set(district))), "controls": len(names)}
+                    "n": int(n_per_day[i + 1])})
+    return out, {"rows": int(n), "offers": int(n_offers),
+                 "districts": int(n_districts), "controls": len(names)}
+
+
+def hedonic_index(rows):
+    return _hedonic_from_design(*design(rows))
 
 
 def detectability(series, rosstat_abs_dlog):
@@ -301,9 +426,7 @@ def rosstat_abs_dlog(conn, months=36):
     return np.array(out)
 
 
-def segment(rows, abs_dlog, tail_only=False) -> dict:
-    chain = chain_index(chain_steps(rows))
-    hed, meta = hedonic_index(rows)
+def _assemble_segment(chain, hed, meta, abs_dlog, tail_only=False) -> dict:
     first, last = hed[0], hed[-1]
     total = {"from": first["date"], "to": last["date"],
              "change_pct": round(last["index"] - 100, 3),
@@ -326,21 +449,34 @@ def segment(rows, abs_dlog, tail_only=False) -> dict:
     }
 
 
+def segment(rows, abs_dlog, tail_only=False) -> dict:
+    chain = chain_index(chain_steps(rows))
+    hed, meta = hedonic_index(rows)
+    return _assemble_segment(chain, hed, meta, abs_dlog, tail_only=tail_only)
+
+
+def _fetch_and_run(conn, rooms, abs_dlog, tail_only=False) -> dict:
+    """Загрузить один сегмент, освободить сырые кортежи до регрессии."""
+    with conn.cursor() as cur:
+        cur.execute(obs_sql(rooms))
+        rows = cur.fetchall()
+    chain = chain_index(chain_steps(rows))
+    designed = design(rows)
+    del rows
+    hed, meta = _hedonic_from_design(*designed)
+    return _assemble_segment(chain, hed, meta, abs_dlog, tail_only=tail_only)
+
+
 def main() -> int:
     from etl import db
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    rows = {}
     with db.connect() as conn:
-        with conn.cursor() as cur:
-            for key, rooms in SEGMENTS.items():
-                cur.execute(obs_sql(rooms))
-                rows[key] = cur.fetchall()
         abs_dlog = rosstat_abs_dlog(conn)
-    payload = segment(rows["12"], abs_dlog)
-    payload.update({"first_full_month_pair": ["2026-10", "2026-11"],
-                    "rosstat_overlap_months": 0})
-    three = segment(rows["3"], abs_dlog, tail_only=True)
-    three["detectability"]["rosstat_series"] = "1-2 комнаты, у Росстата нет ряда трешек"
+        payload = _fetch_and_run(conn, SEGMENTS["12"], abs_dlog)
+        payload.update({"first_full_month_pair": ["2026-10", "2026-11"],
+                        "rosstat_overlap_months": 0})
+        three = _fetch_and_run(conn, SEGMENTS["3"], abs_dlog, tail_only=True)
+        three["detectability"]["rosstat_series"] = "1-2 комнаты, у Росстата нет ряда трешек"
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / "panel_index.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1))
     (RESULTS / "panel_index_3.json").write_text(json.dumps(three, ensure_ascii=False, indent=1))
