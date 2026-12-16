@@ -276,5 +276,5 @@ def test_обещанная_в_сообщении_команда_у_нового
 def test_гостю_лечение_недоступно(settings, machine, cmd):
     lock(settings)
     out = text_of(ask(settings, cmd, chat="7"))
-    assert out.startswith("Это команда владелицы")
+    assert out.startswith("Нет прав на эту команду")
     assert machine.ran == [] and machine.detached == []

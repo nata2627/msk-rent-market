@@ -34,7 +34,7 @@ def send(text: str) -> None:
         print("::warning::секретов телеграма нет, сообщение не отправлено")
         return
     # Дежурный (секрет NOTIFY_TG_ALERT_CHATS, через запятую) получает то же.
-    # Его недоступный чат не должен глушить сообщение владелице.
+    # Его недоступный чат не должен глушить сообщение в основной чат.
     extra = [c.strip() for c in os.environ.get("TG_ALERT_CHATS", "").split(",") if c.strip()]
     for i, c in enumerate([chat, *[c for c in extra if c != chat]]):
         data = urllib.parse.urlencode({"chat_id": c, "text": text}).encode()

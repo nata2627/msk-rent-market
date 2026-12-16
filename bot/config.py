@@ -29,7 +29,7 @@ class Settings:
     box_repo: Path
     state_dir: Path
     log_file: Path
-    # Дежурный с правами владелицы на время, когда она без связи:
+    # Дежурный с полными правами в боте на время отсутствия связи:
     # /log, /unlock, /catchup и лечение машины. Снять значит стереть строку
     # NOTIFY_TG_OPERATORS в .env и перезапустить бота.
     operators: frozenset[str] = frozenset()

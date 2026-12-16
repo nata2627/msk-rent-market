@@ -68,8 +68,8 @@ from_env() {
 NTFY_URL="${NOTIFY_NTFY_URL:-$(from_env NOTIFY_NTFY_URL)}"
 TG_TOKEN="${NOTIFY_TG_TOKEN:-$(from_env NOTIFY_TG_TOKEN)}"
 TG_CHAT="${NOTIFY_TG_CHAT:-$(from_env NOTIFY_TG_CHAT)}"
-# Дополнительные чаты тем же ботом, через запятую: дежурный на время, когда
-# владелица без связи. Получают все то же, что NOTIFY_TG_CHAT. Снять
+# Дополнительные чаты тем же ботом, через запятую: дежурный на время
+# отсутствия связи. Получают все то же, что NOTIFY_TG_CHAT. Снять
 # дежурство значит стереть строку в .env, код трогать не нужно.
 TG_ALERT_CHATS="${NOTIFY_TG_ALERT_CHATS-$(from_env NOTIFY_TG_ALERT_CHATS)}"
 

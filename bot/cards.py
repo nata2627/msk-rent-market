@@ -199,7 +199,7 @@ def metro_line(r: Row) -> str:
 
 def caption(head: str, r: Row, is_saved: bool, tail: str, role: str = "owner",
             pets: bool = True) -> str:
-    # Балл считается по весам владелицы (что важно ей), гостю он ничего
+    # Балл считается по личным весам отбора, гостю он ничего
     # не говорит о его квартире.
     score = f" · {r.score} баллов" if role == "owner" else ""
     if not r.active:

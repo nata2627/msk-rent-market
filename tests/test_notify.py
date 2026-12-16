@@ -350,13 +350,13 @@ def test_дежурный_получает_то_же(tmp_path):
         assert f"chat_id={chat}" in sent
 
 
-def test_без_дежурного_только_владелица(tmp_path):
+def test_без_дежурного_только_основной_чат(tmp_path):
     bindir, calls = fake_curl(tmp_path)
     run(["disk-low", "мало места"], tmp_path, bindir=bindir, env=TG)
     assert calls.read_text().count("chat_id=") == 1
 
 
-def test_владелица_в_списке_дежурных_не_дублируется(tmp_path):
+def test_основной_чат_в_списке_дежурных_не_дублируется(tmp_path):
     bindir, calls = fake_curl(tmp_path)
     run(["disk-low", "мало места"], tmp_path, bindir=bindir,
         env={**TG, "NOTIFY_TG_ALERT_CHATS": "111"})

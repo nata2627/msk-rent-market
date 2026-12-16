@@ -338,7 +338,7 @@ NEWS_CHECK_S = 600
 
 
 async def keep_news(app: Application) -> None:
-    """Сводка нового владелице, раз в день после среза.
+    """Сводка нового в основной чат, раз в день после среза.
 
     Ждать окончания прогона по часам нельзя: срез идет от одного до трех
     часов, а догон и вовсе когда придется. Поэтому раз в десять минут
@@ -398,7 +398,7 @@ def build(settings: config.Settings) -> Application:
 
 
 def run_once(settings: config.Settings, text: str) -> int:
-    """Команда руками, ответ уходит владелице: проверить, не доставая телефон."""
+    """Команда руками, ответ уходит в основной чат: проверить, не доставая телефон."""
     replies = handle_message(settings, settings.owner, text, time.time(), time.time(), note)
 
     async def go() -> None:

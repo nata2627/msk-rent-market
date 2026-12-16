@@ -55,7 +55,7 @@ FACTS = status.Facts(seg=8250, claimed=16500, covered="1, 2", run="207 narrow ok
 NOW = time.strptime("02.11.2026 18:34", "%d.%m.%Y %H:%M")
 
 
-def test_status_владелице_как_у_старого_бота():
+def test_status_основному_чату_как_у_старого_бота():
     assert status.text("owner", FACTS, NOW) == """Состояние на 02.11, 18:34
 
 Сегмент за сегодня: 8250 из 16500 заявленных ЦИАНом (50%)
