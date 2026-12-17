@@ -4,7 +4,7 @@
 район означает, что его объявления не попадут в выборку вообще и этого никто
 не заметит. Поэтому проверяем обе стороны отдельно.
 """
-from etl.districts import LEAF_TYPES, build, okrug_of
+from etl.districts import LEAF_TYPES, build, merge_with_cache, okrug_of, okrugs_from_districts
 
 
 def node(node_id, name, node_type, parent_id=None):
@@ -69,3 +69,30 @@ def test_cycle_in_parents_does_not_hang():
 def test_missing_parent_is_not_an_error():
     orphan = {5: node(5, "Где-то", "raion", 999)}
     assert okrug_of(orphan[5], orphan) is None
+
+
+def test_build_records_okrug_id_and_aggregates_okrugs():
+    districts, _ = build(MOSCOW)
+    by_name = {d["name"]: d for d in districts}
+    assert by_name["Марьино"]["okrug_id"] == 8
+    assert by_name["Московский"]["okrug_id"] == 325
+    okrugs = okrugs_from_districts(districts)
+    assert okrugs == [
+        {"id": 325, "name": "НАО (Новомосковский)", "districts": ["Московский"]},
+        {"id": 8, "name": "ЮВАО", "districts": ["Марьино"]},
+    ]
+
+
+def test_merge_with_cache_backfills_okrug_id_for_old_entries(tmp_path, monkeypatch):
+    import json
+    from etl import districts as dist_mod
+    cache = tmp_path / "moscow_districts.json"
+    cache.write_text(json.dumps([
+        {"id": 78, "name": "Люблино", "okrug": "ЮВАО", "type": "raion"},
+    ], ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(dist_mod, "CACHE", cache)
+    fresh, _ = build(MOSCOW)
+    merged, added = merge_with_cache(fresh)
+    assert added == 2
+    by_name = {d["name"]: d for d in merged}
+    assert by_name["Люблино"]["okrug_id"] == 8

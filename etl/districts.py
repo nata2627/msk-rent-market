@@ -84,8 +84,8 @@ def collect_nodes(conn) -> dict[int, dict]:
     return nodes
 
 
-def okrug_of(node: dict, nodes: dict[int, dict]) -> str | None:
-    """Округ, в котором лежит узел.
+def okrug_node_of(node: dict, nodes: dict[int, dict]) -> dict | None:
+    """Узел округа, в котором лежит район или поселение.
 
     Идём вверх по parentId, а не берём родителя напрямую: микрорайон лежит
     в районе, район — в округе, и глубина не гарантирована. Счётчик шагов
@@ -102,9 +102,15 @@ def okrug_of(node: dict, nodes: dict[int, dict]) -> str | None:
         if parent is None:
             return None
         if parent["type"] == OKRUG_TYPE:
-            return parent["name"]
+            return parent
         current = parent
     return None
+
+
+def okrug_of(node: dict, nodes: dict[int, dict]) -> str | None:
+    """Название округа, в котором лежит узел."""
+    parent = okrug_node_of(node, nodes)
+    return parent["name"] if parent is not None else None
 
 
 def build(nodes: dict[int, dict]) -> tuple[list[dict], list[str]]:
@@ -113,8 +119,8 @@ def build(nodes: dict[int, dict]) -> tuple[list[dict], list[str]]:
     for node in nodes.values():
         if node["type"] not in LEAF_TYPES:
             continue
-        okrug = okrug_of(node, nodes)
-        if okrug is None:
+        okrug_node = okrug_node_of(node, nodes)
+        if okrug_node is None:
             # Настоящий район всегда лежит в округе. Узел без округа —
             # зонтик над целым округом, брать его в нарезку нельзя.
             umbrellas.append(node["name"])
@@ -122,10 +128,26 @@ def build(nodes: dict[int, dict]) -> tuple[list[dict], list[str]]:
         out.append({
             "id": node["id"],
             "name": node["name"],
-            "okrug": okrug,
+            "okrug": okrug_node["name"],
+            "okrug_id": okrug_node["id"],
             "type": node["type"],
         })
     return sorted(out, key=lambda d: (d["okrug"], d["name"])), sorted(umbrellas)
+
+
+def okrugs_from_districts(districts: list[dict]) -> list[dict]:
+    """Свернуть справочник районов в список округов с их id."""
+    by_id: dict[int, dict] = {}
+    for d in districts:
+        oid = d.get("okrug_id")
+        name = d.get("okrug")
+        if oid is None or not name:
+            continue
+        entry = by_id.setdefault(int(oid), {"id": int(oid), "name": name, "districts": []})
+        entry["districts"].append(d["name"])
+    for entry in by_id.values():
+        entry["districts"].sort()
+    return sorted(by_id.values(), key=lambda o: o["name"])
 
 
 def merge_with_cache(fresh: list[dict]) -> tuple[list[dict], int]:
@@ -140,6 +162,16 @@ def merge_with_cache(fresh: list[dict]) -> tuple[list[dict], int]:
         if item["id"] not in known:
             added += 1
         known[item["id"]] = item
+
+    # Подтягиваем okrug_id для старых записей кеша, не встретившихся в fresh.
+    okrug_ids = {
+        d["okrug"]: d["okrug_id"]
+        for d in known.values()
+        if d.get("okrug") and d.get("okrug_id") is not None
+    }
+    for d in known.values():
+        if d.get("okrug_id") is None and d.get("okrug") in okrug_ids:
+            d["okrug_id"] = okrug_ids[d["okrug"]]
 
     merged = sorted(known.values(), key=lambda d: (d.get("okrug") or "", d["name"]))
     return merged, added
